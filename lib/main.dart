@@ -27,6 +27,10 @@ class AppMinhaVez extends StatelessWidget {
       title: 'Minha vez de usar',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
+      // Calendário, botões padrão e datas em português.
+      locale: const Locale('pt', 'BR'),
+      supportedLocales: const [Locale('pt', 'BR')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: logado ? const TelaInicio() : const TelaLogin(),
     );
   }

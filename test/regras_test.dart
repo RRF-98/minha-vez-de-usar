@@ -130,6 +130,20 @@ void main() {
       expect(await app.reservas.cancelar(ana, id), 'CANCELADA_TARDIA');
     });
 
+    test('RN-08: cancelamento tardio não devolve os blocos ao limite; no prazo devolve', () async {
+      final tardia = await app.reservas.reservar(usuario: ana, idLab: 1, data: dia(2), idsBlocos: [1, 2, 3]);
+      final noPrazo = await app.reservas.reservar(usuario: ana, idLab: 2, data: dia(3), idsBlocos: [1, 2]);
+      await app.reservas.cancelar(ana, noPrazo); // 3 dias antes: devolve
+      relogio.agora = DateTime.parse('${dia(2)}T06:00:00');
+      await app.reservas.cancelar(ana, tardia); // 1 h 30 antes: tardio, continua contando
+      relogio.agora = inicioDoTeste;
+      // Usa 1 (ausência de ontem no banco de exemplo) + 3 (tardia) = 4; cabem 2, não 3.
+      // Se o tardio devolvesse os blocos, caberiam 5.
+      expect(app.reservas.reservar(usuario: ana, idLab: 3, data: dia(4), idsBlocos: [9, 10, 11]),
+          violaRegra('RN-08'));
+      await app.reservas.reservar(usuario: ana, idLab: 3, data: dia(4), idsBlocos: [9, 10]);
+    });
+
     test('não cancela reserva de outro professor', () async {
       final id = await app.reservas.reservar(usuario: ana, idLab: 1, data: dia(3), idsBlocos: [9]);
       expect(app.reservas.cancelar(carlos, id), violaRegra('RN-12'));
@@ -168,6 +182,34 @@ void main() {
       await app.reservas.cancelar(carlos, 1);
       expect(await situacaoDaFila(filaBruno), 'CHAMADO');
       expect(await situacaoDaFila(filaAna), 'AGUARDANDO');
+    });
+
+    test('a ordem conta os blocos do mês, não só da semana', () async {
+      final bruno = await _novoProfessor('bruno.teste');
+      // Bruno usou 4 blocos numa semana anterior do mesmo mês (inserido direto: data já passou).
+      final idAntiga = await app.db.insert('reserva', {
+        'id_laboratorio': 2,
+        'id_professor': bruno.id,
+        'data_reserva': '2027-03-02',
+        'tipo': 'EXTRA',
+        'situacao': 'REALIZADA',
+        'criada_em': '2027-02-20T10:00:00',
+      });
+      for (final b in [1, 2, 3, 4]) {
+        await app.db.insert('reserva_bloco', {
+          'id_reserva': idAntiga,
+          'id_bloco': b,
+          'id_laboratorio': 2,
+          'data_reserva': '2027-03-02',
+          'ocupa_horario': 0,
+        });
+      }
+      final filaBruno = await app.fila.entrar(usuario: bruno, idLab: 1, data: dia(1), idsBlocos: [9, 10]);
+      relogio.agora = relogio.agora.add(const Duration(minutes: 1));
+      final filaAna = await app.fila.entrar(usuario: ana, idLab: 1, data: dia(1), idsBlocos: [9, 10]);
+      await app.reservas.cancelar(carlos, 1);
+      expect(await situacaoDaFila(filaAna), 'CHAMADO'); // Ana: 1 bloco no mês; Bruno: 4
+      expect(await situacaoDaFila(filaBruno), 'AGUARDANDO');
     });
 
     test('chamada vencida expira e passa a vez', () async {

@@ -71,7 +71,7 @@ class ServicoFila {
   /// Chama o próximo da fila de um laboratório e data depois de uma liberação por cancelamento
   /// ou desistência. Liberação por ausência NÃO chama a fila (ajuste 4).
   ///
-  /// RN-09: primeiro quem usou menos blocos extras na semana; empate, quem pediu antes.
+  /// RN-09: primeiro quem usou menos blocos extras no mês; empate, quem pediu antes.
   /// Só um chamado vivo por vez em cada laboratório e data.
   Future<void> chamarProximo(Transaction tx, {required int idLab, required String data}) async {
     final agora = _relogio();
@@ -95,7 +95,7 @@ class ServicoFila {
           columns: ['hora_inicio'], where: 'id_bloco = ?', whereArgs: [c['id_bloco_inicio']]);
       final inicio = combinar(data, bloco.first['hora_inicio']! as String);
       if (!inicio.isAfter(agora)) continue;
-      final usados = await blocosExtrasNaSemana(tx, c['id_professor']! as int, data);
+      final usados = await blocosExtrasNoMes(tx, c['id_professor']! as int, data);
       elegiveis.add((c, usados, inicio));
     }
     if (elegiveis.isEmpty) return;

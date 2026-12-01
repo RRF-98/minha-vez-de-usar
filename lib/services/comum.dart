@@ -7,8 +7,15 @@ import '../models/modelos.dart';
 import '../util/datas.dart';
 import 'regras.dart';
 
-/// Situações que contam como uso no limite semanal (RN-08).
-const List<String> situacoesQueConsomemLimite = ['AGUARDANDO_APROVACAO', 'CONFIRMADA', 'REALIZADA', 'AUSENCIA'];
+/// Situações que contam como uso no limite semanal (RN-08). Só o cancelamento dentro do prazo
+/// devolve os blocos; o tardio continua contando.
+const List<String> situacoesQueConsomemLimite = [
+  'AGUARDANDO_APROVACAO',
+  'CONFIRMADA',
+  'REALIZADA',
+  'AUSENCIA',
+  'CANCELADA_TARDIA',
+];
 
 /// Tipos de reserva que consomem o limite semanal (RN-08). GRADE não consome.
 const List<String> tiposQueConsomemLimite = ['EXTRA', 'RECORRENTE'];
@@ -61,9 +68,18 @@ Future<List<int>> blocosOcupados(DatabaseExecutor db, int idLab, String data, Li
 }
 
 /// Blocos extras que o professor já usa na semana de [data] (RN-08).
-Future<int> blocosExtrasNaSemana(DatabaseExecutor db, int idProfessor, String data) async {
+Future<int> blocosExtrasNaSemana(DatabaseExecutor db, int idProfessor, String data) {
   final segunda = inicioDaSemana(lerIso(data));
-  final domingo = segunda.add(const Duration(days: 6));
+  return _blocosExtrasEntre(db, idProfessor, segunda, segunda.add(const Duration(days: 6)));
+}
+
+/// Blocos extras que o professor já usa no mês de [data] (ordem da fila, RN-09).
+Future<int> blocosExtrasNoMes(DatabaseExecutor db, int idProfessor, String data) {
+  final d = lerIso(data);
+  return _blocosExtrasEntre(db, idProfessor, DateTime(d.year, d.month), DateTime(d.year, d.month + 1, 0));
+}
+
+Future<int> _blocosExtrasEntre(DatabaseExecutor db, int idProfessor, DateTime primeiroDia, DateTime ultimoDia) async {
   final tipos = List.filled(tiposQueConsomemLimite.length, '?').join(',');
   final situacoes = List.filled(situacoesQueConsomemLimite.length, '?').join(',');
   final r = await db.rawQuery('''
@@ -74,7 +90,7 @@ Future<int> blocosExtrasNaSemana(DatabaseExecutor db, int idProfessor, String da
        AND r.data_reserva BETWEEN ? AND ?
        AND r.tipo IN ($tipos)
        AND r.situacao IN ($situacoes)''',
-      [idProfessor, dataIso(segunda), dataIso(domingo), ...tiposQueConsomemLimite, ...situacoesQueConsomemLimite]);
+      [idProfessor, dataIso(primeiroDia), dataIso(ultimoDia), ...tiposQueConsomemLimite, ...situacoesQueConsomemLimite]);
   return r.first['n']! as int;
 }
 
